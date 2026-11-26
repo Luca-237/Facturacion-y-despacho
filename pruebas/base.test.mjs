@@ -289,7 +289,7 @@ t('la migración de sucursales se puede correr dos veces sin pisar lo asignado',
 });
 
 // ---------------------------------------------------------------------
-//  Sucursales (Casa Central / Córdoba Capital)
+//  Sucursales (Casa Central / Córdoba (Indarte))
 // ---------------------------------------------------------------------
 t('migración: lo que había queda en Casa Central', async () => {
   const [p] = (await db.query(`select sucursal from public.fac_pedidos where cliente = 'PEDIDO DE ANTES'`)).rows;

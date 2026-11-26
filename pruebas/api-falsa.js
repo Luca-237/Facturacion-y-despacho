@@ -1,7 +1,7 @@
 // =====================================================================
 //  Modo de prueba sin base de datos (solo en la PC): index.html?demo
 //  ?demo=facturacion | administracion | consulta | cordoba  (sin valor = admin;
-//  cordoba = facturación solo de Córdoba Capital)
+//  cordoba = facturación solo de Córdoba (Indarte))
 //  Reemplaza R.api por una copia en memoria con las mismas reglas que
 //  la base (supabase/migrations/20261117500000_facturacion.sql).
 //  Los datos son inventados y se pierden al recargar.
@@ -21,7 +21,7 @@
 
   const SUCURSALES = [
     { clave: "central", nombre: "Casa Central (Villa María)", orden: 1, activa: true, ventanas: ["10:00", "15:00"] },
-    { clave: "cordoba", nombre: "Córdoba Capital", orden: 2, activa: true, ventanas: ["11:00", "16:00"] },
+    { clave: "cordoba", nombre: "Córdoba (Indarte)", orden: 2, activa: true, ventanas: ["11:00", "16:00"] },
   ];
   const PERSONAS = [
     { id: "p-luca", nombre: "Luca", email: "luca@rotulos.cindymayorista.com.ar", rol: "admin", activo: true, rol_rotulos: "superadmin", sucursales: ["central", "cordoba"] },
@@ -89,7 +89,7 @@
     ej(i % clientes.length, { estado: "despachado", creado_en: haceHoras(100 + i * 30), t1_en: haceHoras(99 + i * 30), pago_informado_en: haceHoras(80 + i * 30), pago_confirmado_en: haceHoras(78 + i * 30), pago_confirmado_por: "p-admin", despacho_fecha: diaHace(3 + i), despachado_en: haceHoras(70 + i * 30), despachado_por: "p-greisy", fecha: diaHace(4 + i), guia: i % 4 ? "36" + (10000000 + i * 7919) : "" });
   }
   pedidos[pedidos.length - 1].revisar = "Importe ilegible en el Excel: \"$ 300,727,35\"";
-  // Córdoba Capital: unos pocos, en distintos estados
+  // Córdoba (Indarte): unos pocos, en distintos estados
   ej(2, { sucursal: "cordoba", facturo: "Facturación Córdoba", creado_en: haceHoras(2), creado_por: "p-cba" });
   ej(5, { sucursal: "cordoba", facturo: "Facturación Córdoba", estado: "esperando_pago", creado_en: haceHoras(75), t1_en: haceHoras(74), fecha: diaHace(3), creado_por: "p-cba" });
   ej(7, { sucursal: "cordoba", facturo: "Facturación Córdoba", estado: "listo", creado_en: haceHoras(30), t1_en: haceHoras(29), pago_informado_en: haceHoras(6), pago_confirmado_en: haceHoras(4), pago_confirmado_por: "p-luca", fecha: diaHace(1), creado_por: "p-cba" });
