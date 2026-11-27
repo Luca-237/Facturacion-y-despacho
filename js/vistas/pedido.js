@@ -172,7 +172,9 @@
   };
 
   function generar(p) {
-    return M.PLANTILLAS[msg.plantilla](M.datosDe(p, { nombre: msg.nombre || M.nombreSaludo(p.cliente), aclaraciones: msg.aclaraciones }), msg.tono);
+    // firma: el primer nombre de quien está usando la página ("soy Greisy", "soy Santiago")
+    const firma = M.primerNombre(R.estado.perfil && R.estado.perfil.nombre);
+    return M.PLANTILLAS[msg.plantilla](M.datosDe(p, { nombre: msg.nombre || M.nombreSaludo(p.cliente), aclaraciones: msg.aclaraciones, firma }), msg.tono);
   }
 
   function pintarMensajes(p) {

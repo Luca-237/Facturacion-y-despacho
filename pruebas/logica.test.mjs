@@ -82,7 +82,8 @@ test('T1 con todos los datos, en los tres tonos', () => {
   for (const tono of Object.keys(M.TONOS)) {
     const m = M.t1(d, tono, ar('2026-11-17T10:00:00'));
     assert.match(m, /Parra Agostina/);
-    assert.match(m, /\$ 1\.000 \(parte 1\) \+ \$ 500 \(parte 2\), total \$ 1\.500/);
+    if (tono === 'formal') assert.match(m, /\$ 1\.000 \(parte 1\) \+ \$ 500 \(parte 2\), total \$ 1\.500/);
+    else assert.match(m, /El importe total es de \$ 1\.500 dividido en dos partes:\n- Parte 1: \$ 1\.000\n- Parte 2: \$ 500\n- Ambos importes por separado en la misma cuenta\./);
     assert.match(m, /cindy\.mayorista\.gal/);
     assert.match(m, /VIA CARGO/);
     assert.match(m, /2 billeteras ref\. 205/);
@@ -92,11 +93,40 @@ test('T1 con todos los datos, en los tres tonos', () => {
   assert.match(M.t1(d, 'formal', ar('2026-11-17T16:00:00')), /^Buenas tardes/);
 });
 
+test('T1 cercano y cordial: el texto de Greisy', () => {
+  const d = M.datosDe({ cliente: 'CASTRO MARIA LAURA', importe_1: 169880.16, alias_pago: 'cindy.mayorista.gal', transporte: 'EXPRESO BOLATTI' }, { firma: M.primerNombre('greisy') });
+  for (const tono of ['cercano', 'cordial']) {
+    const m = M.t1(d, tono);
+    assert.equal(m, [
+      'Hola Castro Maria Laura Buen Dia! soy Greisy me comunico de Cindy Mayorista es para informarte que ya facturamos tu pedido te enviamos el detalle.',
+      'Importe: $ 169.880,16',
+      'Para el pago puedes transferir a: cindy.mayorista.gal',
+      'El Transporte elegido es EXPRESO BOLATTI',
+      'Te adjunto la factura y el rótulo para que verifiques los datos. Cualquier duda nos avisás!',
+      'Saludos.',
+    ].join('\n\n'));
+  }
+  // Una sola parte: solo "Importe", sin total ni partes (también en el formal)
+  assert.match(M.t1(d, 'formal'), /Importe: \$ 169\.880,16\./);
+  assert.doesNotMatch(M.t1(d, 'formal'), /total|Parte/);
+  // Sin alias ni transporte, esos renglones no salen
+  const s = M.t1(M.datosDe({ cliente: 'X', importe_2: 500 }));
+  assert.match(s, /Importe: \$ 500/);
+  // Firma: el primer nombre de quien usa la página; sin nombre, sin "soy"
+  assert.equal(M.primerNombre('Santiago Solis'), 'Santiago');
+  assert.equal(M.primerNombre('  ANTONELLA '), 'Antonella');
+  assert.equal(M.primerNombre(null), '');
+  assert.match(M.t1(M.datosDe({ cliente: 'X', importe_1: 1 }, { firma: 'Santiago' })), /Buen Dia! soy Santiago me comunico de Cindy/);
+  assert.match(s, /^Hola X Buen Dia! me comunico de Cindy Mayorista/);
+  assert.doesNotMatch(s, /transferir|Transporte elegido|undefined/);
+});
+
 test('T1 según el transporte', () => {
   const base = { cliente: 'X', importe_1: 1, alias_pago: 'a' };
-  assert.match(M.t1(M.datosDe({ ...base, transporte: 'RETIRA EN LOCAL' })), /retirar por el local/);
-  assert.match(M.t1(M.datosDe({ ...base, transporte: 'COMISIONISTA' })), /comisionista \(firma el remito/);
-  assert.doesNotMatch(M.t1(M.datosDe({ ...base, transporte: '' })), /envío/);
+  assert.match(M.t1(M.datosDe({ ...base, transporte: 'RETIRA EN LOCAL' })), /El Transporte elegido es RETIRA EN LOCAL/);
+  assert.match(M.t1(M.datosDe({ ...base, transporte: 'RETIRA EN LOCAL' }), 'formal'), /retirarlo por el local/);
+  assert.match(M.t1(M.datosDe({ ...base, transporte: 'COMISIONISTA' }), 'formal'), /Lo retira su comisionista/);
+  assert.doesNotMatch(M.t1(M.datosDe({ ...base, transporte: '' }), 'formal'), /envío/);
 });
 
 test('T2 y T3', () => {

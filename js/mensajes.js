@@ -23,6 +23,12 @@
       .replace(/\b(De|Del|La|Las|Los|Y|E)\b/g, (m, x, i) => (i === 0 ? m : m.toLowerCase()));
   }
 
+  // Nombre de quien manda el mensaje: "greisy" -> "Greisy", "Santiago Solis" -> "Santiago"
+  function primerNombre(nombre) {
+    const p = String(nombre || '').trim().split(/\s+/)[0] || '';
+    return p ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : '';
+  }
+
   // "$ 171.416,45" o "$ 171.416,45 (parte 1) + $ 98.993 (parte 2), total $ 270.409,45"
   function importeTexto(p) {
     const i1 = Number(p.importe_1 || 0), i2 = Number(p.importe_2 || 0);
@@ -49,31 +55,43 @@
 
   const unir = partes => partes.filter(x => x != null && x !== false && String(x).trim() !== '').join('\n\n');
 
-  // d: { nombre, importe (texto), alias, transporte, faltantes, aclaraciones, nota_credito }
+  // Importe del T1: con dos partes, el total y cada parte; con una sola, solo "Importe" (pedido de Luca, 27/11/2026)
+  function bloqueImporte(d) {
+    const i1 = Number(d.importe_1 || 0), i2 = Number(d.importe_2 || 0);
+    if (i1 && i2) {
+      return [
+        `El importe total es de ${pesos(i1 + i2)} dividido en dos partes:`,
+        `- Parte 1: ${pesos(i1)}`,
+        `- Parte 2: ${pesos(i2)}`,
+        '- Ambos importes por separado en la misma cuenta.',
+      ].join('\n');
+    }
+    return `Importe: ${pesos(i1 + i2)}`;
+  }
+
+  // d: { nombre, importe (texto), importe_1, importe_2, alias, transporte, faltantes, aclaraciones, nota_credito }
+  // "Cercano y cálido" y "Cordial y profesional" usan el mismo texto, el que pasó Luca el 27/11/2026,
+  // firmado con el nombre de quien usa la página (d.firma; sin nombre, sin "soy ...").
   function t1(d, tono = 'cercano', ahora) {
     const envio = textoEnvio(d.transporte, tono);
     const falt = d.faltantes ? (tono === 'formal' ? `Le informamos que en el pedido hay faltantes: ${d.faltantes}.` : `Te aviso que en el pedido hay faltantes: ${d.faltantes}.`) : '';
     if (tono === 'formal') {
+      const dosPartes = Number(d.importe_1 || 0) && Number(d.importe_2 || 0);
       return unir([
         `${saludoFormal(ahora)}, ${d.nombre}. Le enviamos la factura y el rótulo de su pedido para que pueda verificar los datos.`,
-        `El importe total es de ${d.importe}.${d.alias ? `\nPuede realizar el pago al alias ${d.alias}.` : ''}`,
+        `${dosPartes ? `El importe total es de ${d.importe}` : bloqueImporte(d)}.${d.alias ? `\nPuede realizar el pago al alias ${d.alias}.` : ''}`,
         envio, falt, d.aclaraciones,
         'Una vez realizado el pago, le pedimos que nos envíe el comprobante por este medio para despachar el pedido. Quedamos a su disposición.',
       ]);
     }
-    if (tono === 'cordial') {
-      return unir([
-        `Hola ${d.nombre}, ¿cómo estás? Te enviamos la factura y el rótulo de tu pedido para que puedas verificar los datos.`,
-        `El importe total es de ${d.importe}.${d.alias ? `\nPodés realizar el pago al alias ${d.alias}.` : ''}`,
-        envio, falt, d.aclaraciones,
-        'Cuando realices el pago, envianos el comprobante por acá así despachamos el pedido. Quedamos a disposición. ¡Muchas gracias!',
-      ]);
-    }
     return unir([
-      `¡Hola ${d.nombre}! ¿Cómo estás? 😊 Te mandamos la factura y el rótulo de tu pedido para que revises que esté todo bien.`,
-      `El total es de ${d.importe}.${d.alias ? `\nPodés transferir al alias ${d.alias}.` : ''}`,
-      envio, falt, d.aclaraciones,
-      'Cuando hagas el pago, mandanos el comprobante por acá así lo despachamos. ¡Muchas gracias!',
+      `Hola ${d.nombre} Buen Dia! ${d.firma ? `soy ${d.firma} ` : ''}me comunico de Cindy Mayorista es para informarte que ya facturamos tu pedido te enviamos el detalle.`,
+      bloqueImporte(d),
+      d.alias ? `Para el pago puedes transferir a: ${d.alias}` : '',
+      d.transporte ? `El Transporte elegido es ${d.transporte}` : '',
+      falt, d.aclaraciones,
+      'Te adjunto la factura y el rótulo para que verifiques los datos. Cualquier duda nos avisás!',
+      'Saludos.',
     ]);
   }
 
@@ -126,8 +144,9 @@
   // Datos para las plantillas a partir de un pedido
   function datosDe(p, extra = {}) {
     return {
-      nombre: nombreSaludo(p.cliente), importe: importeTexto(p), alias: p.alias_pago || '',
-      transporte: p.transporte || '', faltantes: p.faltantes || '', aclaraciones: '', nota_credito: p.nota_credito || '',
+      nombre: nombreSaludo(p.cliente), importe: importeTexto(p), importe_1: Number(p.importe_1 || 0), importe_2: Number(p.importe_2 || 0),
+      alias: p.alias_pago || '',
+      transporte: p.transporte || '', faltantes: p.faltantes || '', aclaraciones: '', firma: '', nota_credito: p.nota_credito || '',
       ...extra,
     };
   }
@@ -181,7 +200,7 @@
     return unir(partes);
   }
 
-  const api = { TONOS, PLANTILLAS, pesos, nombreSaludo, importeTexto, textoEnvio, datosDe, t1, t2, t3, telefonoWhatsapp, linkWhatsapp, listaDespacho, resumenDia };
+  const api = { TONOS, PLANTILLAS, pesos, nombreSaludo, primerNombre, importeTexto, bloqueImporte, textoEnvio, datosDe, t1, t2, t3, telefonoWhatsapp, linkWhatsapp, listaDespacho, resumenDia };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.FacMensajes = api;
 })(typeof window !== 'undefined' ? window : globalThis);

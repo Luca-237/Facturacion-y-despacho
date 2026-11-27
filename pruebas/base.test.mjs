@@ -26,6 +26,7 @@ const U = {
 };
 const CLERK = 'user_2abcClerkGreisy';
 const SUCURSALES = '20261118100000_sucursales.sql';
+const ROTULOS_SUCURSAL = '20261126200000_sucursal_rotulos.sql'; // rótulos: sucursal de cada usuario (usa fac_)
 let db;
 
 before(async () => {
@@ -49,8 +50,12 @@ before(async () => {
   `);
   // Como en la base real: primero rótulos y facturación, se cargan datos, y recién después
   // la migración de sucursales (así se prueba que lo anterior pasa a Casa Central)
+  // Las de rótulos que usan tablas de facturación (desde la de sucursales de rótulos) van al final,
+  // como se corrieron en la base real
   const propias = leer(PROPIAS);
-  for (const { sql } of [...leer(ROTULOS), ...propias.filter(m => m.n < SUCURSALES)]) await db.exec(sql);
+  const rotulos = leer(ROTULOS);
+  const rotulosAntes = rotulos.filter(m => m.n < ROTULOS_SUCURSAL), rotulosDespues = rotulos.filter(m => m.n >= ROTULOS_SUCURSAL);
+  for (const { sql } of [...rotulosAntes, ...propias.filter(m => m.n < SUCURSALES)]) await db.exec(sql);
   for (const [nombre, id] of Object.entries(U)) {
     await db.query('insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)',
       [id, `${nombre}@rotulos.cindymayorista.com.ar`, { nombre: nombre[0].toUpperCase() + nombre.slice(1) }]);
@@ -71,6 +76,7 @@ before(async () => {
     insert into public.fac_usuarios (perfil_id, rol, sucursales) values ('${U.santi}', 'facturacion', '{cordoba}');
     update public.fac_usuarios set sucursales = '{central,cordoba}' where perfil_id = '${U.guada}';
   `);
+  for (const { sql } of rotulosDespues) await db.exec(sql);
 });
 
 // Corre una consulta como un usuario del login propio (o sin sesión, con usuario = null).
@@ -435,4 +441,19 @@ t('eliminar y restaurar: vuelve igual, con su estado y fechas', async () => {
   assert.equal((await como(U.santi, 'delete from public.fac_pedidos where id = $1 returning id', [p.id])).length, 0);
   // Y el número sigue: el próximo pedido no choca con el restaurado
   assert.ok((await alta(U.greisy, {})).id > p.id);
+});
+
+test('rótulos: sucursal de cada usuario (copiada de facturación la primera vez)', { skip: !hayRotulos }, async () => {
+  const filas = await db.query(`select id, sucursal from public.perfiles where id in ('${U.santi}', '${U.guada}', '${U.operador}')`);
+  const de = Object.fromEntries(filas.rows.map(f => [f.id, f.sucursal]));
+  assert.equal(de[U.santi], 'cordoba');     // solo Córdoba en facturación
+  assert.equal(de[U.guada], 'central');     // las dos: queda en Central
+  assert.equal(de[U.operador], 'central');  // sin facturación
+  assert.equal((await como(U.santi, 'select public.mi_sucursal() as s'))[0].s, 'cordoba');
+  assert.deepEqual((await como(U.operador, 'select clave from public.sucursales_rotulos()')).map(f => f.clave), ['central', 'cordoba']);
+  await assert.rejects(como(U.greisy, `select public.asignar_sucursal('${U.operador}', 'cordoba')`), /Solo un superadmin/);
+  await assert.rejects(como(U.luca, `select public.asignar_sucursal('${U.operador}', 'rosario')`), /no existe/);
+  await como(U.luca, `select public.asignar_sucursal('${U.operador}', 'cordoba')`);
+  assert.equal((await como(U.operador, 'select public.mi_sucursal() as s'))[0].s, 'cordoba');
+  await como(U.luca, `select public.asignar_sucursal('${U.operador}', 'central')`);
 });
