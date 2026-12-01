@@ -8,7 +8,8 @@
 
   let actualId = null;
   let pestana = "datos";
-  let msg = null;   // { plantilla, tono, nombre, aclaraciones, texto, editado, marcar }
+  let msg = null;   // { plantilla, tono, nombre, aclaraciones, texto, editado, marcar, base }
+                    // base: el último texto armado; si los datos cambian después de retocar el texto, avisa
 
   const pesos = n => (n == null ? "—" : fmtPesos(n, Math.round(n * 100) % 100 ? 2 : 0));
   const actual = () => R.datos.porId(actualId);
@@ -179,7 +180,9 @@
 
   function pintarMensajes(p) {
     const carga = R.app.puedeFacturar();
-    if (!msg.editado) msg.texto = generar(p);
+    const armado = generar(p);
+    if (!msg.editado) msg.texto = msg.base = armado;
+    const cambiaron = msg.editado && msg.base != null && msg.base !== armado;
     const marca = carga && MARCA[msg.plantilla](p);
     const tel = M.telefonoWhatsapp(p.telefono);
     const pill = (grupo, valor, texto, activo) => `<button type="button" class="pastilla" data-${grupo}="${valor}" aria-pressed="${activo}">${esc(texto)}</button>`;
@@ -200,7 +203,9 @@
           ${msg.plantilla !== "t3" && !p.total ? `<p class="pd-revisar">${ICONOS.alerta}<span>El pedido no tiene importe cargado.</span></p>` : ""}
         </div>
         <label for="pd-texto">Texto (lo podés retocar antes de copiar)</label>
+        ${cambiaron ? `<p class="pd-revisar">${ICONOS.alerta}<span>Cambiaron los datos del pedido (importes, alias o transporte) después de que retocaste el texto. Tocá "Volver al texto armado" para rehacerlo con los datos nuevos.</span></p>` : ""}
         <textarea id="pd-texto" class="mensaje-texto" rows="11">${esc(msg.texto)}</textarea>
+        <p class="pd-revisar" id="pd-montos" hidden></p>
         ${marca ? `<label class="interruptor" style="margin-top:10px"><input type="checkbox" id="pd-marcar" ${msg.marcar ? "checked" : ""}><span class="interruptor-pista"></span>${esc(marca.texto)} al copiar o abrir WhatsApp</label>` : ""}
         <div class="pd-msg-acciones">
           <button type="button" class="btn-sec primario" id="pd-copiar">${ICONOS.copiar}Copiar</button>
@@ -211,17 +216,37 @@
       </div>`;
     $("pd-saludo").addEventListener("input", e => { msg.nombre = e.target.value; msg.editado = false; refrescarTexto(p); });
     if ($("pd-aclaraciones")) $("pd-aclaraciones").addEventListener("input", e => { msg.aclaraciones = e.target.value; msg.editado = false; refrescarTexto(p); });
-    $("pd-texto").addEventListener("input", e => { msg.texto = e.target.value; if (!msg.editado) { msg.editado = true; } });
+    $("pd-texto").addEventListener("input", e => { msg.texto = e.target.value; if (!msg.editado) { msg.editado = true; } mostrarMontos(); });
     if ($("pd-marcar")) $("pd-marcar").addEventListener("change", e => { msg.marcar = e.target.checked; });
     $("pd-copiar").addEventListener("click", () => enviar(p, "copiar"));
     $("pd-wa").addEventListener("click", () => enviar(p, "whatsapp"));
     if ($("pd-regenerar")) $("pd-regenerar").addEventListener("click", () => { msg.editado = false; pintarMensajes(p); });
+    mostrarMontos();
   }
-  function refrescarTexto(p) { msg.texto = generar(p); $("pd-texto").value = msg.texto; }
+  function refrescarTexto(p) { msg.texto = msg.base = generar(p); $("pd-texto").value = msg.texto; mostrarMontos(); }
+
+  // Aviso en vivo si los montos del texto no son los del pedido
+  function mostrarMontos() {
+    const el = $("pd-montos"), p = actual();
+    if (!el || !p) return;
+    const problemas = M.revisarMontos($("pd-texto").value, p);
+    el.hidden = !problemas.length;
+    el.innerHTML = problemas.length ? `${ICONOS.alerta}<span>${esc(problemas.join(" "))}</span>` : "";
+  }
 
   async function enviar(p, como) {
     const marca = R.app.puedeFacturar() && msg.marcar && MARCA[msg.plantilla](p);
     let texto = $("pd-texto").value;
+    // Antes de mandar: los montos del texto tienen que ser los del pedido
+    const problemas = M.revisarMontos(texto, actual() || p);
+    if (problemas.length) {
+      const sigue = await R.util.pedir({
+        titulo: "Revisá los importes del mensaje",
+        texto: `${problemas.join(" ")} Si lo mandás así, el cliente ve un importe que no corresponde. Para corregirlo, cancelá y tocá "Volver al texto armado".`,
+        boton: como === "whatsapp" ? "Abrir WhatsApp igual" : "Copiar igual", peligro: true,
+      });
+      if (sigue == null) return;
+    }
     // La baja va primero: el T3 lleva el número de nota de crédito
     if (marca && marca.accion === "baja") {
       const r = await R.datos.darDeBaja(p).catch(e => { toast(e.message, "error"); return null; });

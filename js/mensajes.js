@@ -141,6 +141,30 @@
 
   const PLANTILLAS = { t1, t2, t3 };
 
+  // ---------- Control de importes antes de mandar ----------
+  // Montos escritos en un texto: "$ 1.234,56" -> 1234.56, "$ 600" -> 600
+  function montosEnTexto(texto) {
+    const r = [], re = /\$\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?(?!\d)/g;
+    let m;
+    while ((m = re.exec(String(texto || '')))) r.push(Number(m[1].replace(/\./g, '') + (m[2] ? '.' + m[2].padEnd(2, '0') : '')));
+    return r;
+  }
+  // Que los montos del texto sean los del pedido (parte 1, parte 2 o total) y que esté el total.
+  // Devuelve [] si está bien, o los problemas para mostrar. Evita mandar un total viejo o
+  // retocado a mano (caso real: parte 1 $ 320 + parte 2 $ 280 con "total $ 640").
+  function revisarMontos(texto, p) {
+    const i1 = Number(p.importe_1 || 0), i2 = Number(p.importe_2 || 0), total = i1 + i2;
+    const cent = n => Math.round(n * 100);
+    const validos = new Set([i1, i2, total].filter(Boolean).map(cent));
+    const encontrados = montosEnTexto(texto);
+    const problemas = [];
+    const raros = [...new Set(encontrados.map(cent).filter(c => !validos.has(c)))];
+    const delPedido = i1 && i2 ? `parte 1 ${pesos(i1)} + parte 2 ${pesos(i2)} = total ${pesos(total)}` : `total ${pesos(total)}`;
+    if (raros.length) problemas.push(`El texto dice ${raros.map(c => pesos(c / 100)).join(', ')}, que no ${raros.length === 1 ? 'es' : 'son'} un importe de este pedido (${delPedido}).`);
+    if (encontrados.length && total && !encontrados.some(n => cent(n) === cent(total))) problemas.push(`Falta el total del pedido (${pesos(total)}).`);
+    return problemas;
+  }
+
   // Datos para las plantillas a partir de un pedido
   function datosDe(p, extra = {}) {
     return {
@@ -200,7 +224,7 @@
     return unir(partes);
   }
 
-  const api = { TONOS, PLANTILLAS, pesos, nombreSaludo, primerNombre, importeTexto, bloqueImporte, textoEnvio, datosDe, t1, t2, t3, telefonoWhatsapp, linkWhatsapp, listaDespacho, resumenDia };
+  const api = { TONOS, PLANTILLAS, pesos, nombreSaludo, primerNombre, importeTexto, bloqueImporte, textoEnvio, datosDe, t1, t2, t3, montosEnTexto, revisarMontos, telefonoWhatsapp, linkWhatsapp, listaDespacho, resumenDia };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.FacMensajes = api;
 })(typeof window !== 'undefined' ? window : globalThis);

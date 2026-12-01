@@ -158,3 +158,21 @@ test('lista de despacho y resumen del día', () => {
   assert.match(r, /Listos para despachar — próxima ventana 15:00 \(2\)/);
   assert.match(M.resumenDia({}, {}), /No hay nada pendiente/);
 });
+
+test('control de importes del mensaje antes de mandarlo', () => {
+  const p = { cliente: 'GOMEZ SILVANA', importe_1: 320, importe_2: 280 };
+  // Los textos armados nunca avisan, en ninguna plantilla ni tono
+  for (const t of ['t1', 't2', 't3']) for (const tono of Object.keys(M.TONOS)) {
+    assert.deepEqual(M.revisarMontos(M.PLANTILLAS[t](M.datosDe({ ...p, importe_1: 171416.45, importe_2: 98993 }), tono), { importe_1: 171416.45, importe_2: 98993 }), [], `${t} ${tono}`);
+  }
+  assert.deepEqual(M.montosEnTexto('$ 171.416,45, $98.993 y $ 5,5'), [171416.45, 98993, 5.5]);
+  // Caso real (01/12/2026): parte 1 $ 320 + parte 2 $ 280 con un total viejo de $ 640
+  const viejo = M.t1(M.datosDe(p)).replace('$ 600', '$ 640');
+  const r = M.revisarMontos(viejo, p);
+  assert.equal(r.length, 2);
+  assert.match(r[0], /\$ 640, que no es un importe de este pedido \(parte 1 \$ 320 \+ parte 2 \$ 280 = total \$ 600\)/);
+  assert.match(r[1], /Falta el total del pedido \(\$ 600\)/);
+  // Una sola parte, con decimales
+  assert.deepEqual(M.revisarMontos('Importe: $ 1.234,50', { importe_1: 1234.5 }), []);
+  assert.equal(M.revisarMontos('Importe: $ 1.243,50', { importe_1: 1234.5 }).length, 2);
+});
